@@ -69,7 +69,13 @@ td { border-top:1px solid var(--line); min-width: 3.3rem; max-width: 35ch; }
 .metrics dt { font-weight: 600; font-size: .89em; }
 .status { display:inline-block; border:1px solid var(--line); padding:.05em .55em; border-radius:var(--radius); white-space:nowrap; font-size:.88em; }
 .status[data-state='complete'] { color: oklch(.35 .09 150); border-color: oklch(.78 .11 151); }
-.status[data-state='failed'],.error { color: oklch(.36 .15 27); background: oklch(.94 .045 26); }
+.status[data-state='accepted'] { color: oklch(.35 .09 150); border-color: oklch(.78 .11 151); background: oklch(.96 .03 151); }
+.status[data-state='failed'],.status[data-state='rejected'],.error { color: oklch(.36 .15 27); background: oklch(.94 .045 26); }
+.submission { border:1px solid var(--line); border-radius:var(--radius); padding:1rem 1.2rem; margin-bottom:1rem; background:var(--surface, #fff); }
+.submission[data-status='rejected'] { border-inline-start:3px solid oklch(.6 .16 27); }
+.submission h3 { display:flex; gap:.6rem; align-items:center; font-size:1.02rem; margin:.2rem 0 .5rem; }
+.submission ul { margin:.5rem 0 0; padding-left:1.2rem; }
+.submission li { margin-bottom:.3rem; }
 .error { padding:.7rem .9rem; margin-bottom:1rem; border-inline-start:3px solid currentColor; }
 .empty { margin:0; padding:1.3rem; color:var(--muted); background:var(--soft); }
 summary { cursor:pointer; font-weight:600; color:var(--accent-dark); }

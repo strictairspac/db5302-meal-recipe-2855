@@ -6,8 +6,9 @@ from sqlalchemy import and_, or_, select
 
 from src.config.settings import cache, engine
 from src.constants.workflow import Status
-from src.models.tables import audit, cases, evidence, runs
+from src.models.tables import audit, cases, evidence, runs, versions
 from src.services import domain
+from src.services.archives import create_first_version
 from src.utils.encoding import canonical
 from src.utils.time import utc_time
 
@@ -42,6 +43,7 @@ def make_case(title, payload, actor):
     with engine.begin() as conn:
         case_id = conn.execute(cases.insert().values(slug=uuid.uuid4().hex, title=title, payload=payload,
                                author=actor, created_at=utc_time())).inserted_primary_key[0]
+        create_first_version(conn, case_id, payload, actor)
         log(conn, actor, 'create_case', case_id)
         return found(conn, cases, case_id)
 
@@ -49,8 +51,15 @@ def make_case(title, payload, actor):
 def enqueue(case_id, actor):
     with engine.begin() as conn:
         found(conn, cases, case_id)
+        # 展算只用排队时已入库的整版档案，固化版本号与快照，后续交稿不影响本单。
+        head = conn.execute(select(versions).where(versions.c.case_id == case_id)
+                            .order_by(versions.c.version_no.desc()).limit(1)).mappings().first()
+        if head is None:
+            raise HTTPException(409, '档案尚未初始化版本，无法排队展算。')
         run_id = conn.execute(runs.insert().values(case_id=case_id, status=Status.QUEUED,
-                              owner=actor, created_at=utc_time())).inserted_primary_key[0]
+                              owner=actor, archive_version_id=head.id,
+                              archive_version_no=head.version_no,
+                              created_at=utc_time())).inserted_primary_key[0]
         log(conn, actor, 'enqueue', run_id)
         result = found(conn, runs, run_id)
     try:
@@ -66,14 +75,23 @@ def claim():
     ready = or_(runs.c.status == Status.QUEUED,
                 and_(runs.c.status == Status.RUNNING, runs.c.started_at < utc_time(-600)))
     with engine.begin() as conn:
-        run = conn.execute(select(runs.c.id, runs.c.case_id).where(ready).order_by(runs.c.id)
+        run = conn.execute(select(runs.c.id, runs.c.case_id, runs.c.archive_version_no)
+                           .where(ready).order_by(runs.c.id)
                            .limit(1).with_for_update(skip_locked=True)).first()
         if not run:
             return None
         token = str(uuid.uuid4())
         conn.execute(runs.update().where(runs.c.id == run.id).values(
             started_at=utc_time(), status=Status.RUNNING, attempt_token=token))
-        return run.id, token, found(conn, cases, run.case_id)['payload']
+        if run.archive_version_no:
+            version = conn.execute(select(versions).where(
+                versions.c.case_id == run.case_id,
+                versions.c.version_no == run.archive_version_no)).mappings().first()
+            payload = version.payload if version else found(conn, cases, run.case_id)['payload']
+        else:
+            # 兼容版本化上线前的历史执行单。
+            payload = found(conn, cases, run.case_id)['payload']
+        return run.id, token, payload
 
 
 def finish(run_id, token, result=None, error=None):

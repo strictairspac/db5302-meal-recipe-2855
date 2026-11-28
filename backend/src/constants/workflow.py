@@ -12,3 +12,8 @@ class Status(StrEnum):
     RUNNING = 'running'
     COMPLETE = 'complete'
     FAILED = 'failed'
+
+
+class SubmissionStatus(StrEnum):
+    ACCEPTED = 'accepted'   # 成功入库，生成新版号
+    REJECTED = 'rejected'   # 存在冲突，整份退回（不产生新版本）

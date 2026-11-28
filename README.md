@@ -5,9 +5,17 @@ MySQL 递归 CTE 展开多层配方，汇总共享原料并识别循环。面向
 ## 业务模块
 
 - 菜单批次
-- 半成品配方
+- 半成品配方（档案版本与离线交稿合并，见 [ARCHIVE.md](ARCHIVE.md)）
 - 原料展算
 - 采购备料单
+
+## 离线改稿与版本合并
+
+两位计划员可从同一版档案各领一份离线修改：领稿固定基线版号，交回时以基线、
+交稿和最新已入库版本做三方合并。互不冲突的改动自动入库；同一栏被改成不同值、
+或一边删配方另一边新增对它的引用等情况，整份退回且不新增版本。交稿令牌保证
+重试幂等，成功重试仍返回首次入库版号；展算只使用排队时已入库的整版快照。
+规则、接口与退回原因见 [ARCHIVE.md](ARCHIVE.md)。
 
 ## 本地运行
 
@@ -22,6 +30,15 @@ docker compose up -d --build --wait
 - `docker compose exec -T backend python -m scripts.seed_demo` 手动重跑演示数据
 - `docker compose logs -f backend worker` 查看运行情况
 - `docker compose down` 停容器并保留演示卷
+
+### 不依赖容器的后端测试
+
+合并引擎与档案服务用内存 SQLite 即可运行，无需 MySQL/Redis：
+
+```sh
+cd backend
+AUTH_KEY=test-key DB_DRIVER=sqlite DB_NAME=:memory: python -m pytest tests/ -q
+```
 
 ### 演示账号
 
